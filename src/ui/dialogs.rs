@@ -103,6 +103,12 @@ pub fn show(ctx: &egui::Context, overlay: &mut Overlay, view: &View<'_>, actions
                 );
             }
             OverlayKind::Settings(state) => settings::settings(ui, view, state, actions),
+            OverlayKind::Backups {
+                doc,
+                title,
+                entries,
+                enabled,
+            } => settings::backups(ui, view, (*doc, title, entries, *enabled), actions),
             OverlayKind::OpenPath(text) => open_path(ui, view, text, fresh, actions),
             OverlayKind::Recovery(paths) => settings::recovery(ui, view, paths, actions),
         });

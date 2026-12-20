@@ -6,15 +6,50 @@
 //! `Style` de egui. Hay una paleta oscura y una clara; un tema TOML parte de
 //! una de ellas y cambia los colores que quiera ([`Palette::from_toml`]).
 
+use std::sync::Arc;
+
 use eframe::egui::{
-    self, Color32, CornerRadius, FontFamily, FontId, Margin, Stroke, TextStyle, Theme,
-    ThemePreference, Vec2,
+    self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Margin, Stroke,
+    TextStyle, Theme, ThemePreference, Vec2,
 };
+
+/// Tipografía y geometría del tema (sección `[typography]` del TOML).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Typography {
+    /// Texto del editor y de la vista previa.
+    pub editor_size: f32,
+    /// Texto de la interfaz.
+    pub ui_size: f32,
+    /// Multiplica los espaciados y márgenes (1.0 = normal).
+    pub spacing: f32,
+    /// Radio de las esquinas de botones, campos y ventanas.
+    pub radius: u8,
+    /// Grosor de los bordes.
+    pub border: f32,
+    /// Fuentes propias ya leídas y validadas: proporcional y monoespaciada.
+    pub font: Option<Arc<Vec<u8>>>,
+    pub mono_font: Option<Arc<Vec<u8>>>,
+}
+
+impl Default for Typography {
+    fn default() -> Self {
+        Self {
+            editor_size: 15.0,
+            ui_size: 14.0,
+            spacing: 1.0,
+            radius: 6,
+            border: 1.0,
+            font: None,
+            mono_font: None,
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct Palette {
     /// Paleta oscura (decide el modo de egui y el aspecto de sus widgets).
     pub dark: bool,
+    pub typography: Typography,
     /// Fondo del área de trabajo central.
     pub workspace_bg: Color32,
     /// Fondo de las barras laterales.
@@ -50,6 +85,7 @@ impl Palette {
     pub fn dark() -> Self {
         Self {
             dark: true,
+            typography: Typography::default(),
             workspace_bg: Color32::from_rgb(0x1c, 0x1d, 0x21),
             panel_bg: Color32::from_rgb(0x17, 0x18, 0x1b),
             bar_bg: Color32::from_rgb(0x13, 0x14, 0x17),
@@ -84,6 +120,7 @@ impl Palette {
         let marker = |a| Color32::from_rgba_unmultiplied(0xe6, 0xb4, 0x28, a);
         Self {
             dark: false,
+            typography: Typography::default(),
             workspace_bg: Color32::from_rgb(0xfb, 0xfa, 0xf7),
             panel_bg: Color32::from_rgb(0xf3, 0xf1, 0xec),
             bar_bg: Color32::from_rgb(0xea, 0xe7, 0xe0),
@@ -116,8 +153,21 @@ impl Palette {
     /// base = "claro"          # o "oscuro"
     /// [colors]
     /// accent = "#3b82f6"      # #rrggbb o #rrggbbaa
+    /// [typography]
+    /// editor_size = 16        # 8–40
+    /// ui_size = 13            # 9–24
+    /// spacing = 1.2           # 0.5–2
+    /// radius = 10             # 0–20
+    /// border = 1.5            # 0–4
+    /// font = "Inter.ttf"      # TTF/OTF; relativo a la carpeta de temas
+    /// mono_font = "Iosevka.ttf"
     /// ```
-    pub fn from_toml(text: &str) -> Result<Self, String> {
+    ///
+    /// `load_font` lee un archivo de fuente (la E/S queda fuera de la UI).
+    pub fn from_toml(
+        text: &str,
+        load_font: impl Fn(&str) -> Result<Vec<u8>, String>,
+    ) -> Result<Self, String> {
         let table: toml::Table = text
             .parse()
             .map_err(|e: toml::de::Error| e.message().to_owned())?;
@@ -126,8 +176,15 @@ impl Palette {
             Some("claro" | "light") => Self::light(),
             Some(other) => return Err(format!("base desconocida: {other}")),
         };
+        if let Some(value) = table.get("typography") {
+            let toml::Value::Table(t) = value else {
+                return Err("[typography] debe ser una tabla".into());
+            };
+            p.typography = typography(t, &load_font)?;
+        }
+        let empty = toml::Table::new();
         let colors = match table.get("colors") {
-            None => return Ok(p),
+            None => &empty,
             Some(toml::Value::Table(t)) => t,
             Some(_) => return Err("[colors] debe ser una tabla".into()),
         };
@@ -172,6 +229,74 @@ impl Palette {
     }
 }
 
+fn typography(
+    t: &toml::Table,
+    load_font: &impl Fn(&str) -> Result<Vec<u8>, String>,
+) -> Result<Typography, String> {
+    let mut ty = Typography::default();
+    for (key, value) in t {
+        let number = || {
+            value
+                .as_float()
+                .or_else(|| value.as_integer().map(|i| i as f64))
+                .map(|n| n as f32)
+                .ok_or_else(|| format!("{key}: debe ser un número"))
+        };
+        let in_range = |n: f32, lo: f32, hi: f32| {
+            if (lo..=hi).contains(&n) {
+                Ok(n)
+            } else {
+                Err(format!("{key}: debe estar entre {lo} y {hi}"))
+            }
+        };
+        match key.as_str() {
+            "editor_size" => ty.editor_size = in_range(number()?, 8.0, 40.0)?,
+            "ui_size" => ty.ui_size = in_range(number()?, 9.0, 24.0)?,
+            "spacing" => ty.spacing = in_range(number()?, 0.5, 2.0)?,
+            "radius" => ty.radius = in_range(number()?, 0.0, 20.0)?.round() as u8,
+            "border" => ty.border = in_range(number()?, 0.0, 4.0)?,
+            "font" | "mono_font" => {
+                let file = value
+                    .as_str()
+                    .ok_or_else(|| format!("{key}: debe ser la ruta de un archivo"))?;
+                let bytes = load_font(file).map_err(|e| format!("{key}: {e}"))?;
+                // egui entra en pánico con una fuente que no puede leer: se
+                // valida aquí para que el error llegue a Configuración.
+                skrifa::FontRef::new(&bytes)
+                    .map_err(|_| format!("{key}: «{file}» no es una fuente TTF/OTF válida"))?;
+                let slot = if key == "font" {
+                    &mut ty.font
+                } else {
+                    &mut ty.mono_font
+                };
+                *slot = Some(Arc::new(bytes));
+            }
+            _ => return Err(format!("[typography] clave desconocida: {key}")),
+        }
+    }
+    Ok(ty)
+}
+
+/// Fuentes de egui más las del tema, delante para que tengan prioridad
+/// (las de egui quedan de reserva para los glifos que falten).
+fn fonts(ty: &Typography) -> FontDefinitions {
+    let mut defs = FontDefinitions::default();
+    for (name, data, family) in [
+        ("theme-ui", &ty.font, FontFamily::Proportional),
+        ("theme-mono", &ty.mono_font, FontFamily::Monospace),
+    ] {
+        if let Some(data) = data {
+            defs.font_data
+                .insert(name.into(), Arc::new(FontData::from_owned(data.to_vec())));
+            defs.families
+                .entry(family)
+                .or_default()
+                .insert(0, name.into());
+        }
+    }
+    defs
+}
+
 /// `#rrggbb` o `#rrggbbaa`.
 fn parse_hex(text: &str) -> Option<Color32> {
     let hex = text.strip_prefix('#')?;
@@ -190,45 +315,56 @@ fn parse_hex(text: &str) -> Option<Color32> {
 
 /// Aplica la paleta al estilo de egui (claro u oscuro según la paleta).
 pub fn apply(ctx: &egui::Context, p: &Palette) {
+    let ty = &p.typography;
+    ctx.set_fonts(fonts(ty));
     let theme = if p.dark { Theme::Dark } else { Theme::Light };
+    // Los tamaños de la interfaz se escalan desde el tamaño base (14).
+    let size = |base: f32| base * ty.ui_size / 14.0;
+    // Redondeado: con valores fraccionarios los widgets quedan entre píxeles.
+    let gap = |base: f32| (base * ty.spacing).round();
+    let margin = |base: f32| Margin::same(gap(base).round() as i8);
     ctx.style_mut_of(theme, |style| {
         style.text_styles = [
             (
                 TextStyle::Small,
-                FontId::new(11.5, FontFamily::Proportional),
+                FontId::new(size(11.5), FontFamily::Proportional),
             ),
-            (TextStyle::Body, FontId::new(14.0, FontFamily::Proportional)),
+            (
+                TextStyle::Body,
+                FontId::new(size(14.0), FontFamily::Proportional),
+            ),
             (
                 TextStyle::Button,
-                FontId::new(13.5, FontFamily::Proportional),
+                FontId::new(size(13.5), FontFamily::Proportional),
             ),
             (
                 TextStyle::Heading,
-                FontId::new(22.0, FontFamily::Proportional),
+                FontId::new(size(22.0), FontFamily::Proportional),
             ),
             (
                 TextStyle::Monospace,
-                FontId::new(13.0, FontFamily::Monospace),
+                FontId::new(size(13.0), FontFamily::Monospace),
             ),
         ]
         .into();
 
         let s = &mut style.spacing;
-        s.item_spacing = Vec2::new(8.0, 6.0);
-        s.button_padding = Vec2::new(8.0, 4.0);
-        s.interact_size.y = 24.0;
-        s.indent = 14.0;
-        s.menu_margin = Margin::same(6);
-        s.window_margin = Margin::same(10);
+        s.item_spacing = Vec2::new(gap(8.0), gap(6.0));
+        s.button_padding = Vec2::new(gap(8.0), gap(4.0));
+        s.interact_size.y = size(24.0).max(gap(24.0)).round();
+        s.indent = gap(14.0);
+        s.menu_margin = margin(6.0);
+        s.window_margin = margin(10.0);
 
         let v = &mut style.visuals;
         v.dark_mode = p.dark;
         v.override_text_color = None;
         v.panel_fill = p.panel_bg;
         v.window_fill = p.surface;
-        v.window_stroke = Stroke::new(1.0, p.border);
-        v.window_corner_radius = CornerRadius::same(8);
-        v.menu_corner_radius = CornerRadius::same(8);
+        v.window_stroke = Stroke::new(ty.border, p.border);
+        let outer = CornerRadius::same(ty.radius.saturating_add(2));
+        v.window_corner_radius = outer;
+        v.menu_corner_radius = outer;
         v.extreme_bg_color = p.bar_bg;
         v.faint_bg_color = p.surface;
         v.hyperlink_color = p.accent;
@@ -237,11 +373,11 @@ pub fn apply(ctx: &egui::Context, p: &Palette) {
         v.error_fg_color = p.danger;
         v.indent_has_left_vline = false;
 
-        let radius = CornerRadius::same(6);
+        let radius = CornerRadius::same(ty.radius);
         let w = &mut v.widgets;
         w.noninteractive.bg_fill = p.panel_bg;
         w.noninteractive.weak_bg_fill = p.panel_bg;
-        w.noninteractive.bg_stroke = Stroke::new(1.0, p.border);
+        w.noninteractive.bg_stroke = Stroke::new(ty.border, p.border);
         w.noninteractive.fg_stroke = Stroke::new(1.0, p.text);
         w.noninteractive.corner_radius = radius;
 
@@ -282,10 +418,38 @@ pub fn apply(ctx: &egui::Context, p: &Palette) {
 mod tests {
     use super::*;
 
+    /// Sin archivos: «basura.ttf» devuelve bytes que no son una fuente.
+    fn no_fonts(name: &str) -> Result<Vec<u8>, String> {
+        match name {
+            "basura.ttf" => Ok(b"no soy una fuente".to_vec()),
+            _ => Err("no existe".into()),
+        }
+    }
+
+    #[test]
+    fn typography_from_toml() {
+        let t = "[typography]\neditor_size = 18\nui_size = 12.5\nspacing = 1.5\nradius = 12\nborder = 2";
+        let ty = Palette::from_toml(t, no_fonts).unwrap().typography;
+        assert_eq!((ty.editor_size, ty.ui_size, ty.spacing), (18.0, 12.5, 1.5));
+        assert_eq!((ty.radius, ty.border), (12, 2.0));
+        // Una fuente real (la de egui) se acepta y se guarda.
+        let inter = FontDefinitions::default()
+            .font_data
+            .values()
+            .next()
+            .map(|d| AsRef::<[u8]>::as_ref(&*d.font).to_vec())
+            .unwrap();
+        let ty = Palette::from_toml("[typography]\nfont = \"x.ttf\"", |_| Ok(inter.clone()))
+            .unwrap()
+            .typography;
+        assert!(ty.font.is_some() && ty.mono_font.is_none());
+    }
+
     #[test]
     fn toml_themes() {
         let p = Palette::from_toml(
             "base = \"claro\"\n[colors]\naccent = \"#3b82f6\"\ntag_bg = \"#3b82f633\"",
+            no_fonts,
         )
         .unwrap();
         assert!(!p.dark);
@@ -295,15 +459,20 @@ mod tests {
             Color32::from_rgba_unmultiplied(0x3b, 0x82, 0xf6, 0x33)
         );
         assert_eq!(p.text, Palette::light().text, "lo demás viene de la base");
-        assert!(Palette::from_toml("").unwrap().dark);
+        assert!(Palette::from_toml("", no_fonts).unwrap().dark);
         for bad in [
             "base = \"sepia\"",
             "[colors]\naccent = \"azul\"",
             "[colors]\nnope = \"#ffffff\"",
             "colors = 3",
             "no es toml",
+            "[typography]\neditor_size = 100",
+            "[typography]\nspacing = \"mucho\"",
+            "[typography]\nfuente = 3",
+            "[typography]\nfont = \"falta.ttf\"",
+            "[typography]\nfont = \"basura.ttf\"",
         ] {
-            assert!(Palette::from_toml(bad).is_err(), "{bad}");
+            assert!(Palette::from_toml(bad, no_fonts).is_err(), "{bad}");
         }
     }
 }

@@ -3,7 +3,7 @@
 
 use std::time::SystemTime;
 
-use eframe::egui::{self, Align, Layout, RichText, Ui};
+use eframe::egui::{self, Align, Layout, Rect, RichText, Stroke, Ui, UiBuilder, pos2};
 
 use super::format;
 use super::icons::Icon;
@@ -54,23 +54,72 @@ pub fn show(ui: &mut Ui, view: &mut CenterView<'_>, actions: &mut Actions) {
         return;
     }
     tabs::show(ui, p, view.workspace, actions);
-    if let Some(doc) = view.workspace.active_mut() {
-        let node = state.tree.as_ref().and_then(|t| t.find(&doc.path));
-        let context = editor::DocContext {
-            node,
-            resolver: Some(&state.resolver),
-            images: view.images,
-        };
-        editor::show(
-            ui,
-            p,
-            doc,
-            &context,
-            view.editor_views,
-            view.doc_options,
-            actions,
-        );
+    let Some((left, right)) = view.workspace.split() else {
+        if let Some(id) = view.workspace.active_id() {
+            show_doc(ui, view, state, id, actions);
+        }
+        return;
+    };
+    // Dos paneles a partes iguales; el que tiene el foco lleva una línea de acento.
+    let rect = ui.available_rect_before_wrap();
+    let mid = rect.center().x.round();
+    let active = view.workspace.active_id();
+    for (id, pane) in [
+        (left, Rect::from_min_max(rect.min, pos2(mid, rect.max.y))),
+        (
+            right,
+            Rect::from_min_max(pos2(mid + 1.0, rect.min.y), rect.max),
+        ),
+    ] {
+        ui.scope_builder(UiBuilder::new().max_rect(pane), |ui| {
+            ui.set_clip_rect(pane);
+            show_doc(ui, view, state, id, actions);
+        });
+        let clicked = ui.input(|i| {
+            i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|at| pane.contains(at))
+        });
+        if clicked && active != Some(id) {
+            actions.push(Action::ActivateTab(id));
+        }
+        if active == Some(id) {
+            let bar = Rect::from_min_max(pane.min, pos2(pane.max.x, pane.min.y + 2.0));
+            ui.painter().rect_filled(bar, 0.0, p.accent);
+        }
     }
+    ui.painter()
+        .vline(mid + 0.5, rect.y_range(), Stroke::new(1.0, p.border));
+    ui.advance_cursor_after_rect(rect);
+}
+
+fn show_doc(
+    ui: &mut Ui,
+    view: &mut CenterView<'_>,
+    state: &VaultState,
+    id: crate::workspace::DocId,
+    actions: &mut Actions,
+) {
+    let active = view.workspace.active_id() == Some(id);
+    let Some(doc) = view.workspace.get_mut(id) else {
+        return;
+    };
+    let node = state.tree.as_ref().and_then(|t| t.find(&doc.path));
+    let context = editor::DocContext {
+        node,
+        resolver: Some(&state.resolver),
+        images: view.images,
+    };
+    editor::show(
+        ui,
+        view.palette,
+        doc,
+        &context,
+        view.editor_views,
+        editor::DocOptions {
+            active,
+            ..view.doc_options
+        },
+        actions,
+    );
 }
 
 /// Página desplazable con una columna centrada que se estrecha con la ventana.

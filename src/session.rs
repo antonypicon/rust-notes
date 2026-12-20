@@ -119,7 +119,7 @@ impl Default for Preferences {
             autosave_delay_ms: 1500,
             line_numbers: false,
             theme: "sistema".into(),
-            backups: false,
+            backups: true,
         }
     }
 }

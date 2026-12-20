@@ -307,6 +307,7 @@ impl eframe::App for RustNotesApp {
                 images: &self.images,
                 doc_options: DocOptions {
                     line_numbers: self.session.preferences.line_numbers,
+                    active: true,
                 },
             };
             CentralPanel::default()

@@ -152,8 +152,17 @@ pub enum Action {
     OpenCommandPalette,
     CloseOverlay,
     ToggleLeftPanel,
+    /// Dividir el área central en dos paneles (o volver a uno).
+    ToggleSplit,
     ToggleRightPanel,
     ToggleAutosave,
+    /// Historial de copias de seguridad de la nota activa.
+    ShowBackups,
+    /// Sustituye el texto del documento por la copia `stamp` (sin guardar).
+    RestoreBackup {
+        doc: DocId,
+        stamp: u128,
+    },
     OpenSettings,
     /// Elegir archivos e insertarlos como adjuntos en la nota activa.
     InsertAttachments,

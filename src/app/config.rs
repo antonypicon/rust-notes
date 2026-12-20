@@ -7,7 +7,7 @@
 //!
 //! Se leen una vez al arrancar; los errores se muestran en Configuración.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::commands::CommandRegistry;
 use crate::ui::theme::Palette;
@@ -83,9 +83,14 @@ pub fn load_themes() -> (Vec<(String, Palette)>, Vec<String>) {
         let Some(name) = path.file_stem().and_then(|s| s.to_str()) else {
             continue;
         };
+        let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
+        let load_font = |file: &str| {
+            let full = dir.join(file);
+            std::fs::read(&full).map_err(|e| format!("{}: {e}", full.display()))
+        };
         let parsed = std::fs::read_to_string(&path)
             .map_err(|e| e.to_string())
-            .and_then(|text| Palette::from_toml(&text));
+            .and_then(|text| Palette::from_toml(&text, load_font));
         match parsed {
             Ok(palette) => themes.push((name.to_string(), palette)),
             Err(e) => errors.push(format!("themes/{name}.toml: {e}")),

@@ -6,8 +6,6 @@ use eframe::egui::{self, Color32, FontFamily, FontId, Stroke, text::LayoutJob, t
 use super::super::theme::Palette;
 use crate::editor::{Run, Style};
 
-/// Tamaño base del texto del editor.
-pub const BODY_SIZE: f32 = 15.0;
 /// Interlineado relativo al tamaño de letra.
 const LINE_SPACING: f32 = 1.6;
 /// Escala de los encabezados por nivel (índice 0 = sin encabezado).
@@ -25,9 +23,9 @@ pub struct Metrics {
 }
 
 impl Metrics {
-    pub fn measure(ctx: &egui::Context) -> Self {
-        let body = BODY_SIZE;
-        let mono = BODY_SIZE * 0.88;
+    /// Métricas para un tamaño de letra `body` (el del tema).
+    pub fn measure(ctx: &egui::Context, body: f32) -> Self {
+        let mono = body * 0.88;
         let (avg_char_width, mono_char_width) = ctx.fonts_mut(|f| {
             let font = FontId::proportional(body);
             let sample = "etaoin shrdlu cmfwyp ETAOIN";

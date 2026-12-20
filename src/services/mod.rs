@@ -119,6 +119,11 @@ pub enum ServiceEvent {
         positions: Arc<Vec<crate::graph::Point>>,
         settled: bool,
     },
+    /// Texto de una copia de seguridad pedida para restaurar.
+    BackupRead {
+        doc: DocId,
+        result: Result<String, StoreError>,
+    },
     /// Análisis de conocimiento del documento abierto (panel derecho).
     NoteAnalyzed {
         doc: DocId,
@@ -204,6 +209,13 @@ impl BackgroundTasks {
                 revision: request.revision,
                 result: store.save(&path, &text, request.format, request.mode),
             }
+        });
+    }
+
+    pub fn read_backup(&self, store: NoteStore, doc: DocId, path: VaultPath, stamp: u128) {
+        self.spawn("backup-read", move || ServiceEvent::BackupRead {
+            doc,
+            result: store.read_backup(&path, stamp),
         });
     }
 

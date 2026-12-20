@@ -26,6 +26,7 @@ tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 tantivy = { version = "0.27", default-features = false, features = ["mmap", "lz4-compression"] }
 toml = "0.9"
+skrifa = { version = "0.49", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 tempfile = "3.27.0"

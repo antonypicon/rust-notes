@@ -19,6 +19,9 @@ pub struct Workspace {
     active: Option<DocId>,
     next_id: u64,
     pub history: NavHistory,
+    /// Área central dividida: (izquierda, derecha). La activa es una de las
+    /// dos (el panel con el foco); activar otra pestaña la muestra en ese panel.
+    split: Option<(DocId, DocId)>,
 }
 
 /// Resultado de [`Workspace::open`].
@@ -63,6 +66,46 @@ impl Workspace {
         self.get_mut(id)
     }
 
+    pub fn split(&self) -> Option<(DocId, DocId)> {
+        self.split
+    }
+
+    /// Divide el área: la pestaña activa pasa a la derecha y la anterior (o
+    /// la siguiente) queda a la izquierda. Si ya estaba dividida, se une y
+    /// queda la activa. Con una sola pestaña no hace nada; devuelve si cambió.
+    pub fn toggle_split(&mut self) -> bool {
+        if self.split.take().is_some() {
+            return true;
+        }
+        let Some(index) = self
+            .active
+            .and_then(|a| self.docs.iter().position(|d| d.id == a))
+        else {
+            return false;
+        };
+        let other = index
+            .checked_sub(1)
+            .or((index + 1 < self.docs.len()).then_some(index + 1));
+        let Some(other) = other else { return false };
+        self.split = Some((self.docs[other].id, self.docs[index].id));
+        true
+    }
+
+    /// Muestra `id` en el panel con el foco (o enfoca el panel que ya lo muestra).
+    fn show(&mut self, id: DocId) {
+        if let (Some((left, right)), Some(active)) = (&mut self.split, self.active)
+            && id != *left
+            && id != *right
+        {
+            if active == *left {
+                *left = id;
+            } else {
+                *right = id;
+            }
+        }
+        self.active = Some(id);
+    }
+
     pub fn active_path(&self) -> Option<&VaultPath> {
         self.active().map(|d| &d.path)
     }
@@ -83,7 +126,7 @@ impl Workspace {
     pub fn open_without_history(&mut self, path: VaultPath, kind: DocKind) -> Opened {
         if let Some(doc) = self.docs.iter().find(|d| d.path == path) {
             let id = doc.id;
-            self.active = Some(id);
+            self.show(id);
             return Opened { id, created: false };
         }
         let id = DocId(self.next_id);
@@ -94,7 +137,7 @@ impl Workspace {
             .and_then(|a| self.docs.iter().position(|d| d.id == a))
             .map_or(self.docs.len(), |i| i + 1);
         self.docs.insert(index, Document::new(id, path, kind));
-        self.active = Some(id);
+        self.show(id);
         Opened { id, created: true }
     }
 
@@ -104,7 +147,7 @@ impl Workspace {
             if let Some(to) = self.get(id).map(|d| d.path.clone()) {
                 self.history.visit(from.as_ref(), &to);
             }
-            self.active = Some(id);
+            self.show(id);
         }
     }
 
@@ -112,6 +155,14 @@ impl Workspace {
     pub fn close(&mut self, id: DocId) -> Option<Document> {
         let index = self.docs.iter().position(|d| d.id == id)?;
         let doc = self.docs.remove(index);
+        if self.split.is_some_and(|(l, r)| l == id || r == id) {
+            // Queda el otro panel.
+            let other = self.split.take().map(|(l, r)| if l == id { r } else { l });
+            if self.active == Some(id) {
+                self.active = other;
+                return Some(doc);
+            }
+        }
         if self.active == Some(id) {
             self.active = self
                 .docs
@@ -125,6 +176,7 @@ impl Workspace {
     pub fn close_all(&mut self) {
         self.docs.clear();
         self.active = None;
+        self.split = None;
     }
 
     /// Activa la pestaña siguiente (`step = 1`) o anterior (`-1`), cíclicamente.
@@ -170,6 +222,35 @@ mod tests {
 
     fn p(s: &str) -> VaultPath {
         VaultPath::parse(s).unwrap()
+    }
+
+    #[test]
+    fn split_panes_follow_focus() {
+        let mut w = Workspace::default();
+        assert!(!w.toggle_split(), "sin pestañas no se divide");
+        let a = w.open(p("a.md"), DocKind::Note).id;
+        assert!(!w.toggle_split(), "con una sola tampoco");
+        let b = w.open(p("b.md"), DocKind::Note).id;
+        assert!(w.toggle_split());
+        assert_eq!(w.split(), Some((a, b)));
+        // Abrir otra nota la muestra en el panel con el foco (derecha).
+        let c = w.open(p("c.md"), DocKind::Note).id;
+        assert_eq!(w.split(), Some((a, c)));
+        // Enfocar la izquierda y activar b: b sustituye a a.
+        w.activate(a);
+        assert_eq!(
+            w.split(),
+            Some((a, c)),
+            "activar un panel visible solo lo enfoca"
+        );
+        w.activate(b);
+        assert_eq!((w.split(), w.active_id()), (Some((b, c)), Some(b)));
+        // Cerrar un panel deja el otro como activo y une el área.
+        w.close(b);
+        assert_eq!((w.split(), w.active_id()), (None, Some(c)));
+        assert!(w.toggle_split());
+        assert!(w.toggle_split(), "volver a pulsar une");
+        assert_eq!(w.split(), None);
     }
 
     #[test]

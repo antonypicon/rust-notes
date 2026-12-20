@@ -531,6 +531,12 @@ disco en el hilo de UI (salvo el diálogo modal nativo).
 - Objetivo 9 («insertar imágenes y archivos adjuntos»): `NoteStore::import` + `FileOp::Import` en segundo plano; se activa al soltar archivos sobre la ventana (`dropped_files`) o con el comando `edit.attachment` (selector nativo de varios archivos). Crear vaults: diálogo de ruta que crea la carpeta.
 - *Verificado*: prueba de `import` (nombre libre, sin duplicar lo que ya está en el vault, carpetas rechazadas). En la app, bajo Xvfb y con un origen XDND real (GTK): crear un vault nuevo escribiendo la ruta, nueva nota, soltar una imagen con espacios en el nombre y un PDF → copiados al vault, enlaces `![](Foto%20playa.png)` y `[informe.pdf](informe.pdf)` insertados en el cursor y guardados; la vista previa muestra la imagen y el panel derecho los enlaces salientes.
 
+**Tras la F7 — temas completos, paneles e historial** ✅
+- §15 temas: `[typography]` en el TOML (tamaño del editor y de la interfaz, escala de espaciado, radio, bordes, fuentes TTF/OTF propias). Las fuentes se validan con `skrifa` (la misma versión que usa egui) antes de entregarlas: egui entra en pánico con una fuente ilegible.
+- §5B dividir el área central: `Workspace::split` (dos documentos, el activo es el panel con foco); `ui::center` pinta ambos con `editor::show`.
+- §12 historial básico: `NoteStore::backups`/`read_backup`, diálogo «Historial de copias», restauración en segundo plano como edición deshacible. Las copias pasan a estar activadas por defecto.
+- *Verificado*: pruebas de tipografía (valores, rangos, fuente real y fuente inválida), de paneles (dividir, abrir en el panel con foco, cerrar un panel, unir) y de listado/lectura de copias. En la app: tema con DejaVu Serif, tamaños y radios aplicados y el error de una fuente inválida en Configuración; dos notas en paneles, escribir en el izquierdo y abrir un archivo en el panel con foco; restaurar una copia de hace 7 días (la versión anterior quedó como copia nueva al autoguardar) y `Ctrl+Z` devuelve el original.
+
 ## 8. Seguridad y robustez (transversal)
 
 - Recuperación: los borradores van al directorio de datos del usuario, nunca al vault (no se sincronizan ni ensucian el índice), con escritura atómica. Solo se borran tras guardar, cerrar o descartar; los de una sesión anterior sin decidir se conservan aunque se cierre el vault.
@@ -600,3 +606,6 @@ disco en el hilo de UI (salvo el diálogo modal nativo).
 | 49 | Solo `.deb` con `cargo-deb` | Alcance acordado (solo Linux); `cargo-deb` calcula las dependencias con `dpkg-shlibdeps` sin escribir `debian/` a mano. |
 | 50 | Los adjuntos se copian junto a la nota y se enlazan con Markdown relativo | Es lo que entiende cualquier editor Markdown; `![[…]]` depende de resolver nombres y puede ser ambiguo. La carpeta de adjuntos configurable se añadirá si se pide. |
 | 51 | Crear un vault es «abrir una ruta que no existe» | Un único diálogo cubre crear, abrir sin portal de escritorio y rutas escritas a mano; abrir un vault reciente borrado no lo recrea. |
+| 52 | Dos paneles con una sola tira de pestañas, no grupos de pestañas | Mantiene «el documento activo» como único destino de atajos y comandos; cada panel con sus pestañas exigiría duplicar ese modelo. La división no se guarda entre sesiones. |
+| 53 | Restaurar una copia es una edición, no sobrescribir el archivo | Se puede revisar antes de guardar y deshacer; el autoguardado guarda primero la versión actual como copia. |
+| 54 | Copias de seguridad activadas por defecto | La especificación pide un historial básico; el espacio está acotado (10 por nota, una cada 10 min). Quien ya tenía preferencias guardadas conserva su valor. |

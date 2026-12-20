@@ -76,6 +76,9 @@ pub struct DocContext<'a> {
 #[derive(Debug, Clone, Copy)]
 pub struct DocOptions {
     pub line_numbers: bool,
+    /// Es el documento activo (con el área dividida se pintan dos): solo
+    /// él atiende las peticiones de foco.
+    pub active: bool,
 }
 
 pub fn show(
@@ -87,10 +90,12 @@ pub fn show(
     options: DocOptions,
     actions: &mut Actions,
 ) {
+    let active = options.active;
     banners(ui, p, doc, actions);
-    // La petición de foco solo espera mientras la nota carga.
+    // La petición de foco es del documento activo (con el área dividida se
+    // pintan dos) y solo espera mientras la nota carga.
     let editing = doc.kind == DocKind::Note && doc.mode == ViewMode::Edit;
-    if !editing || matches!(doc.load, LoadState::Failed(_)) {
+    if active && (!editing || matches!(doc.load, LoadState::Failed(_))) {
         views.focus_pending = false;
     }
     match &doc.load {
@@ -131,7 +136,7 @@ pub fn show(
                 let state = views.source.entry(doc.id).or_default();
                 let options = SourceOptions {
                     line_numbers: options.line_numbers,
-                    request_focus: std::mem::take(&mut views.focus_pending),
+                    request_focus: active && std::mem::take(&mut views.focus_pending),
                 };
                 source::show(ui, p, doc, state, options, actions);
             }

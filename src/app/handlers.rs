@@ -215,6 +215,28 @@ impl RustNotesApp {
                 self.overlay = Some(Overlay::new(OverlayKind::Palette(PaletteState::default())));
             }
             A::CloseOverlay => self.overlay = None,
+            A::ShowBackups => {
+                let Some(state) = &self.vault else { return };
+                let Some(doc) = self.workspace.active().filter(|d| d.kind == DocKind::Note) else {
+                    self.notice = Some(Notice::info("Abre una nota para ver sus copias"));
+                    return;
+                };
+                // shortcut: listar es un read_dir de ≤ 10 entradas en el hilo de UI;
+                // pasar a un trabajo de fondo si el límite de copias crece.
+                self.overlay = Some(Overlay::new(OverlayKind::Backups {
+                    doc: doc.id,
+                    title: doc.title().to_owned(),
+                    entries: state.store.backups(&doc.path),
+                    enabled: self.session.preferences.backups,
+                }));
+            }
+            A::RestoreBackup { doc, stamp } => {
+                self.overlay = None;
+                if let (Some(state), Some(d)) = (&self.vault, self.workspace.get(doc)) {
+                    self.tasks
+                        .read_backup(state.store.clone(), doc, d.path.clone(), stamp);
+                }
+            }
             A::InsertAttachments => {
                 if self.vault.is_some() {
                     let picked = rfd::FileDialog::new()
@@ -264,10 +286,16 @@ impl RustNotesApp {
                         continue;
                     };
                     self.pending_restore.insert(id, text);
-                    self.restore_draft(id);
+                    self.restore_draft(id, "recuperado sin guardar");
                 }
             }
             A::ToggleLeftPanel => self.session.show_left_panel = !self.session.show_left_panel,
+            A::ToggleSplit => {
+                self.close_graph();
+                if !self.workspace.toggle_split() {
+                    self.notice = Some(Notice::info("Abre al menos dos notas para dividir"));
+                }
+            }
             A::ToggleRightPanel => self.session.show_right_panel = !self.session.show_right_panel,
             A::ToggleAutosave => {
                 let prefs = &mut self.session.preferences;
@@ -922,7 +950,7 @@ impl RustNotesApp {
 
     /// Sustituye el texto de un documento ya cargado por su borrador
     /// recuperado; queda con cambios sin guardar (se puede deshacer).
-    fn restore_draft(&mut self, id: DocId) {
+    fn restore_draft(&mut self, id: DocId, what: &str) {
         let Some(doc) = self.workspace.get_mut(id).filter(|d| d.is_ready()) else {
             return;
         };
@@ -936,10 +964,7 @@ impl RustNotesApp {
             doc.editor_mut()
                 .apply(EditorCommand::ReplaceRanges(vec![(0..len, text)]), now());
         }
-        self.notice = Some(Notice::info(format!(
-            "«{}» recuperado sin guardar",
-            doc.title()
-        )));
+        self.notice = Some(Notice::info(format!("«{}» {what}", doc.title())));
     }
 
     fn close_vault(&mut self, ctx: &egui::Context) {
@@ -1056,7 +1081,7 @@ impl RustNotesApp {
                         let reloaded = d.is_ready();
                         d.finish_load(Ok(loaded));
                         if self.pending_restore.contains_key(&doc) {
-                            self.restore_draft(doc);
+                            self.restore_draft(doc, "recuperado sin guardar");
                             return;
                         }
                         if let Some((id, line)) = self.pending_reveal
@@ -1151,6 +1176,16 @@ impl RustNotesApp {
                 }
             }
 
+            ServiceEvent::BackupRead { doc, result } => match result {
+                Ok(text) => {
+                    self.pending_restore.insert(doc, text);
+                    self.restore_draft(
+                        doc,
+                        "restaurado desde la copia (sin guardar; Ctrl+Z deshace)",
+                    );
+                }
+                Err(err) => self.notice = Some(Notice::error(err.to_string())),
+            },
             ServiceEvent::FileOpFinished { root, op, result } => {
                 if self.current_root() != Some(root.as_path()) {
                     return;

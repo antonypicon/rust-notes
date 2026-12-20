@@ -260,7 +260,7 @@ pub fn show(
 ) {
     let id = editor_id(doc.id);
     let ctx = ui.ctx().clone();
-    let m = Metrics::measure(&ctx);
+    let m = Metrics::measure(&ctx, p.typography.editor_size);
     let lines = doc.editor().buffer().len_lines();
     let gutter = if options.line_numbers {
         let digits = lines.to_string().len().max(3) as f32;

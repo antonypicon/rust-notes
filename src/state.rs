@@ -209,6 +209,13 @@ pub enum OverlayKind {
         problems: Vec<String>,
     },
     Settings(SettingsState),
+    /// Copias de seguridad de una nota: (milisegundos, bytes), recientes primero.
+    Backups {
+        doc: DocId,
+        title: String,
+        entries: Vec<(u128, u64)>,
+        enabled: bool,
+    },
     /// Ruta de un vault escrita a mano.
     OpenPath(String),
     /// Borradores de una sesión que terminó de forma inesperada.

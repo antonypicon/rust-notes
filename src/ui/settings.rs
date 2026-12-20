@@ -5,7 +5,7 @@ use eframe::egui::{self, RichText, Ui};
 
 use super::icons::Icon;
 use super::widgets::{icon, primary_button, section_label};
-use super::{Actions, View};
+use super::{Actions, View, format};
 use crate::commands::Action;
 use crate::core::VaultPath;
 use crate::state::SettingsState;
@@ -103,6 +103,74 @@ pub fn settings(ui: &mut Ui, view: &View<'_>, state: &mut SettingsState, actions
     }
     ui.add_space(12.0);
     if primary_button(ui, p, "  Cerrar  ").clicked() {
+        ui.close();
+    }
+}
+
+pub fn backups(
+    ui: &mut Ui,
+    view: &View<'_>,
+    (doc, title, entries, enabled): (crate::workspace::DocId, &str, &[(u128, u64)], bool),
+    actions: &mut Actions,
+) {
+    let p = view.palette;
+    ui.set_width(420.0);
+    ui.label(
+        RichText::new(format!("Copias de «{title}»"))
+            .strong()
+            .size(16.0)
+            .color(p.text),
+    );
+    ui.add_space(6.0);
+    if !enabled {
+        ui.label(
+            RichText::new("Las copias de seguridad están desactivadas (Configuración, Ctrl+,).")
+                .small()
+                .color(p.text_faint),
+        );
+    }
+    if entries.is_empty() {
+        ui.label(
+            RichText::new(
+                "Aún no hay copias. Se crean al guardar, con la versión anterior \
+                 (como mucho una cada 10 minutos).",
+            )
+            .color(p.text_muted),
+        );
+    }
+    let now = std::time::SystemTime::now();
+    egui::ScrollArea::vertical()
+        .max_height(320.0)
+        .show(ui, |ui| {
+            for &(stamp, size) in entries {
+                let at = std::time::UNIX_EPOCH
+                    + std::time::Duration::from_millis(u64::try_from(stamp).unwrap_or(u64::MAX));
+                let date = crate::core::date::format_date((stamp / 1000) as i64);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(format::relative_time(at, now)).color(p.text));
+                    ui.label(
+                        RichText::new(format!("{date} · {}", format::bytes(size)))
+                            .small()
+                            .color(p.text_faint),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button("Restaurar").clicked() {
+                            actions.push(Action::RestoreBackup { doc, stamp });
+                        }
+                    });
+                });
+            }
+        });
+    ui.add_space(8.0);
+    ui.label(
+        RichText::new(
+            "Restaurar sustituye el texto como un cambio sin guardar: Ctrl+Z lo deshace.",
+        )
+        .small()
+        .color(p.text_faint),
+    );
+    ui.add_space(8.0);
+    if ui.button("Cerrar").clicked() {
         ui.close();
     }
 }

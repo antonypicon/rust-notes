@@ -41,7 +41,7 @@ const BLOCK_GAP: f32 = 12.0;
 pub struct PreviewState {
     heights: HeightIndex,
     /// (documento analizado, ancho) con el que se calcularon las alturas.
-    key: Option<(usize, u32)>,
+    key: Option<(usize, u32, u32)>,
     /// Encabezado de primer nivel al que desplazarse (tabla de contenidos).
     pub(super) reveal: Option<Option<usize>>,
 }
@@ -70,12 +70,16 @@ pub fn show(
         return;
     };
     let markdown: Arc<Markdown> = Arc::clone(markdown);
-    let m = Metrics::measure(ui.ctx());
+    let m = Metrics::measure(ui.ctx(), p.typography.editor_size);
     let available = ui.available_width();
     let width = (available - 56.0).clamp(160.0, TEXT_COLUMN);
     let margin = ((available - width) / 2.0).max(8.0);
 
-    let key = (Arc::as_ptr(&markdown) as usize, width.to_bits());
+    let key = (
+        Arc::as_ptr(&markdown) as usize,
+        width.to_bits(),
+        m.body.to_bits(),
+    );
     if state.key != Some(key) {
         state.heights.reset(
             markdown

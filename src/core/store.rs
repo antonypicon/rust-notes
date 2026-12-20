@@ -533,6 +533,40 @@ impl NoteStore {
         Ok(Some(target))
     }
 
+    /// Copias de seguridad de `path`, de la más reciente a la más antigua:
+    /// (milisegundos desde 1970, tamaño en bytes).
+    pub fn backups(&self, path: &VaultPath) -> Vec<(u128, u64)> {
+        let dir = path.to_fs(&self.root.join(META_DIR).join(BACKUP_DIR));
+        let mut list: Vec<(u128, u64)> = fs::read_dir(dir)
+            .map(|entries| {
+                entries
+                    .flatten()
+                    .filter_map(|e| {
+                        let stamp = e.path().file_stem()?.to_str()?.parse().ok()?;
+                        Some((stamp, e.metadata().ok()?.len()))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        list.sort_unstable_by_key(|&(stamp, _)| std::cmp::Reverse(stamp));
+        list
+    }
+
+    /// Texto de la copia `stamp` de `path` (ver [`Self::backups`]).
+    pub fn read_backup(&self, path: &VaultPath, stamp: u128) -> Result<String, StoreError> {
+        let full = path
+            .to_fs(&self.root.join(META_DIR).join(BACKUP_DIR))
+            .join(format!("{stamp}.md"));
+        let bytes = fs::read(&full).map_err(io_err(&full))?;
+        if bytes.len() as u64 > MAX_NOTE_BYTES {
+            return Err(StoreError::TooLarge {
+                path: path.clone(),
+                size: bytes.len() as u64,
+            });
+        }
+        decode(path, &bytes).map(|(text, _)| text)
+    }
+
     /// Mueve la entrada a `.rust-notes/trash/<marca de tiempo>/<ruta>`.
     /// Devuelve la ruta absoluta en la papelera.
     pub fn delete(&self, path: &VaultPath) -> Result<PathBuf, StoreError> {
@@ -819,6 +853,14 @@ mod tests {
         assert!(store.backup(&n).unwrap().is_some());
         assert_eq!(fs::read_dir(backups).unwrap().count(), BACKUP_KEEP);
         assert!(!backups.join("0.md").exists());
+        // Listado de la más reciente a la más antigua, y lectura.
+        let list = store.backups(&n);
+        assert_eq!(list.len(), BACKUP_KEEP);
+        assert!(list.windows(2).all(|w| w[0].0 > w[1].0));
+        assert_eq!(store.read_backup(&n, list[0].0).unwrap(), "v1");
+        assert_eq!(store.read_backup(&n, 1).unwrap(), "viejo");
+        assert!(store.read_backup(&n, 999).is_err());
+        assert!(store.backups(&p("otra.md")).is_empty());
     }
 
     #[test]

@@ -2749,6 +2749,7 @@ dependencies = [
  "ropey",
  "rusqlite",
  "serde",
+ "skrifa",
  "tantivy",
  "tempfile",
  "thiserror 2.0.21",

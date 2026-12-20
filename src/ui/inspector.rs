@@ -64,7 +64,7 @@ pub fn show(ui: &mut Ui, view: &View<'_>, actions: &mut Actions) {
                     } else if doc.kind == DocKind::Attachment {
                         backlinks(ui, p, state, &doc.path, actions);
                     }
-                    document_info(ui, p, state, doc);
+                    document_info(ui, p, state, doc, actions);
                 }
             }
             ui.add_space(4.0);
@@ -486,7 +486,13 @@ fn new_property(ui: &mut Ui, p: &Palette, doc: &Document, actions: &mut Actions)
 
 // ------------------------------------------------------------ información
 
-fn document_info(ui: &mut Ui, p: &Palette, state: &VaultState, doc: &Document) {
+fn document_info(
+    ui: &mut Ui,
+    p: &Palette,
+    state: &VaultState,
+    doc: &Document,
+    actions: &mut Actions,
+) {
     panel_section(ui, p, "doc-info", "Información del documento", None, |ui| {
         let node = state.tree.as_ref().and_then(|t| t.find(&doc.path));
         let mut rows = vec![
@@ -521,6 +527,9 @@ fn document_info(ui: &mut Ui, p: &Palette, state: &VaultState, doc: &Document) {
             rows.push(("Modificado", format::relative_time(m, SystemTime::now())));
         }
         property_grid(ui, p, "doc-props", &rows);
+        if doc.kind == DocKind::Note && ui.link("Historial de copias…").clicked() {
+            actions.push(Action::ShowBackups);
+        }
     });
 }
 

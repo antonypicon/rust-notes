@@ -174,14 +174,29 @@ sin navegador embebido y sin conexión obligatoria.
 
   ![Adjuntos insertados](docs/screenshots/adjuntos.png)
 
+**Paneles divididos**
+
+- `Ctrl+\` divide el área central en dos: la nota activa pasa a la derecha y
+  la anterior queda a la izquierda. El panel con el foco lleva una línea de
+  acento; hacer clic en un panel lo enfoca y abrir una nota (pestaña,
+  explorador, enlace o búsqueda) la muestra en ese panel. Cerrar una de las
+  dos notas, o volver a pulsar `Ctrl+\`, une el área.
+
+  ![Dos paneles](docs/screenshots/paneles.png)
+
 **Producto (Fase 7)**
 
 - **Configuración** (`Ctrl+,`): tema (Sistema, Oscuro, Claro o uno propio),
   autoguardado y su retardo, números de línea y copias de seguridad. Los
   cambios se aplican al momento; «Sistema» sigue al tema del escritorio.
-- **Copias de seguridad** (opcionales): antes de sobrescribir una nota se
-  copia la versión anterior a `.rust-notes/backups/<ruta>/<marca>.md`; como
-  mucho una cada 10 minutos por nota y se conservan las 10 últimas.
+- **Copias de seguridad e historial** (activadas por defecto; se pueden
+  desactivar): antes de sobrescribir una nota se copia la versión anterior a
+  `.rust-notes/backups/<ruta>/<marca>.md`; como mucho una cada 10 minutos por
+  nota y se conservan las 10 últimas. «Historial de copias de la nota» (paleta
+  o panel derecho) las lista; «Restaurar» pone esa versión como cambio sin
+  guardar, que `Ctrl+Z` deshace.
+
+  ![Historial de copias](docs/screenshots/copias.png)
 - **Recuperación tras un cierre inesperado**: cada 5 s se copian los
   documentos con cambios sin guardar a `~/.local/share/rust-notes/recovery/`.
   Si la aplicación se cierra mal, al volver a abrir el vault se ofrece
@@ -204,7 +219,17 @@ sin navegador embebido y sin conexión obligatoria.
   [colors]                       # #rrggbb o #rrggbbaa
   accent = "#2a7ab8"
   workspace_bg = "#f4ecd8"
+  [typography]                   # todo opcional
+  editor_size = 17               # texto del editor y la vista previa (8–40)
+  ui_size = 14                   # texto de la interfaz (9–24)
+  spacing = 1.2                  # escala de espaciados y márgenes (0,5–2)
+  radius = 10                    # radio de las esquinas (0–20)
+  border = 1                     # grosor de los bordes (0–4)
+  font = "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf"   # TTF/OTF; relativa a themes/
+  mono_font = "Iosevka.ttf"
   ```
+
+  ![Tema con tipografía propia](docs/screenshots/tema_tipografia.png)
 
   Colores: `workspace_bg panel_bg bar_bg surface hover border text
   text_muted text_faint text_strong accent accent_text selection_bg folder
@@ -259,6 +284,7 @@ solo se empaqueta para Linux; MSI, DMG y AppImage quedan pendientes.
 | `Ctrl+]` | Mostrar/ocultar panel derecho |
 | `Ctrl+Shift+F` | Buscar en el vault |
 | `Ctrl+G` | Mostrar u ocultar el grafo |
+| `Ctrl+\` | Dividir el área central en dos paneles (o unirla) |
 | `Ctrl+Shift+E` | Barra lateral: archivos |
 | `Ctrl+Shift+T` | Barra lateral: etiquetas |
 | `Ctrl+Shift+B` | Barra lateral: favoritos y recientes |
