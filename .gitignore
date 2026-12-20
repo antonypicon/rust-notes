@@ -1,0 +1,5 @@
+/target
+*.swp
+.DS_Store
+# Datos derivados que Rust Notes crea dentro de los vaults
+.rust-notes/

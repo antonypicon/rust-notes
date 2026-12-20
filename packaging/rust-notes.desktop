@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Rust Notes
+GenericName=Notas en Markdown
+Comment=Gestión del conocimiento personal sobre archivos Markdown
+Exec=rust-notes %f
+Icon=rust-notes
+Terminal=false
+Categories=Office;TextEditor;Utility;
+Keywords=notas;markdown;wiki;zettelkasten;
+StartupWMClass=rust-notes
