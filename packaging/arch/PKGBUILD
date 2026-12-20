@@ -1,0 +1,63 @@
+# Paquete de Arch Linux. Desde esta carpeta del repositorio clonado:
+#   makepkg -si
+# Compila la versión confirmada (HEAD) del repositorio local; los cambios sin
+# confirmar no entran en el paquete.
+
+pkgname=rust-notes
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Gestión del conocimiento personal sobre archivos Markdown, nativa en Rust y egui'
+arch=('x86_64' 'aarch64')
+url='https://github.com/antonypicon/rust-notes'
+license=('MIT')
+# winit y glutin cargan OpenGL, xkbcommon, X11 y Wayland con dlopen, así que
+# no aparecen como dependencias enlazadas: se listan a mano.
+depends=(
+  'gcc-libs'
+  'glibc'
+  'hicolor-icon-theme'
+  'libglvnd'
+  'libx11'
+  'libxcursor'
+  'libxi'
+  'libxkbcommon'
+  'libxkbcommon-x11'
+  'libxrandr'
+  'wayland'
+)
+makedepends=('cargo' 'git')
+optdepends=('xdg-desktop-portal: diálogos para elegir carpetas y archivos')
+# El LTO de makepkg se mezcla con el de Cargo y con SQLite (compilado con cc):
+# Cargo ya aplica LTO en el perfil release.
+options=('!lto')
+source=("$pkgname::git+file://${startdir%/packaging/arch}")
+sha256sums=('SKIP')
+
+prepare() {
+  cd "$pkgname"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc --print host-tuple)"
+}
+
+build() {
+  cd "$pkgname"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo build --frozen --release
+}
+
+check() {
+  cd "$pkgname"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo test --frozen --release
+}
+
+package() {
+  cd "$pkgname"
+  install -Dm755 target/release/rust-notes -t "$pkgdir/usr/bin/"
+  install -Dm644 packaging/rust-notes.desktop -t "$pkgdir/usr/share/applications/"
+  install -Dm644 packaging/rust-notes.svg -t "$pkgdir/usr/share/icons/hicolor/scalable/apps/"
+  install -Dm644 README.md -t "$pkgdir/usr/share/doc/$pkgname/"
+  install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname/"
+}

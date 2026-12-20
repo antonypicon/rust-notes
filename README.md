@@ -117,6 +117,20 @@ sudo apt install ./target/debian/rust-notes_*.deb
 Rust Notes aparecerá en el menú de aplicaciones. También puedes lanzarlo
 desde la terminal con `rust-notes` o `rust-notes ~/MisNotas`.
 
+### Arch Linux (y derivadas: Manjaro, EndeavourOS)
+
+```bash
+sudo pacman -S --needed base-devel git rust
+git clone https://github.com/antonypicon/rust-notes
+cd rust-notes/packaging/arch
+makepkg -si
+```
+
+`makepkg` compila, pasa los tests e instala el paquete con sus dependencias;
+para desinstalarlo, `sudo pacman -R rust-notes`. Si usas `rustup` en lugar del
+paquete `rust`, no instales este último. Para actualizar: `git pull` y de nuevo
+`makepkg -si`.
+
 ### Desde el código fuente
 
 Necesitas Rust 1.95 o posterior (`rustup update`).
@@ -127,8 +141,8 @@ cd rust-notes
 cargo run --release
 ```
 
-En Linux hacen falta las bibliotecas gráficas habituales (`libgl1`,
-`libxkbcommon-x11-0`). Linux es la plataforma probada; en Windows y macOS se
+En Linux hacen falta las bibliotecas gráficas habituales (`libgl1` y
+`libxkbcommon-x11-0` en Debian; `libglvnd` y `libxkbcommon-x11` en Arch). Linux es la plataforma probada; en Windows y macOS se
 puede compilar desde el código, pero no se distribuye instalador.
 
 ## Primeros pasos

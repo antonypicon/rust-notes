@@ -1,0 +1,6 @@
+# Lo que genera makepkg
+/src/
+/pkg/
+/rust-notes/
+*.pkg.tar.*
+*.log
