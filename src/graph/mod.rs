@@ -6,4 +6,4 @@ pub mod layout;
 pub mod model;
 
 pub use layout::{Layout, Point};
-pub use model::{GraphFilter, GraphModel, GraphNode};
+pub use model::{GraphFilter, GraphModel, GraphNode, MAX_GROUPS};

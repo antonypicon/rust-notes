@@ -71,6 +71,9 @@ funciona sin conexión; no usa navegador embebido ni servicios en la nube.
 
 - **Grafo** interactivo (`Ctrl+G`) de todas tus notas o solo del entorno de
   la nota activa, con filtros por etiqueta y carpeta.
+- Cada nota toma el **color de su primera etiqueta** (las anidadas, como
+  `#ideas/activas`, comparten el de `#ideas`), con una leyenda de los grupos
+  más usados.
 - Acerca, desplaza, arrastra nodos y abre notas con un clic. Se mantiene
   fluido con miles de notas.
 

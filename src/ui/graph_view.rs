@@ -24,6 +24,18 @@ use crate::state::VaultState;
 /// Con este zoom o más se muestran las etiquetas de los nodos visibles.
 const LABEL_ZOOM: f32 = 0.9;
 const MAX_LABELS: usize = 300;
+/// Un color por grupo de etiqueta ([`crate::graph::MAX_GROUPS`]); tonos medios
+/// que se leen en temas claros y oscuros y no se confunden con el acento.
+const GROUP_COLORS: [Color32; crate::graph::MAX_GROUPS] = [
+    Color32::from_rgb(0x4e, 0x79, 0xa7),
+    Color32::from_rgb(0x59, 0xa1, 0x4f),
+    Color32::from_rgb(0xe1, 0x57, 0x59),
+    Color32::from_rgb(0xb0, 0x7a, 0xa1),
+    Color32::from_rgb(0x76, 0xb7, 0xb2),
+    Color32::from_rgb(0xed, 0xc9, 0x48),
+    Color32::from_rgb(0xff, 0x9d, 0xa7),
+    Color32::from_rgb(0x9c, 0x75, 0x5f),
+];
 
 /// Cámara y arrastre; estado de presentación guardado en la memoria de egui.
 #[derive(Debug, Clone, Copy)]
@@ -359,14 +371,17 @@ fn canvas(
         }
         let is_focus = Some(i) == focus;
         let near = neighbors.contains(&i);
+        let group = node
+            .group
+            .map(|g| GROUP_COLORS[g as usize % GROUP_COLORS.len()]);
         let color = if is_focus {
             p.accent
         } else if near {
-            p.text
+            group.unwrap_or(p.text)
         } else if dim {
-            p.text_muted.gamma_multiply(0.35)
+            group.unwrap_or(p.text_muted).gamma_multiply(0.35)
         } else {
-            p.text_muted
+            group.unwrap_or(p.text_muted)
         };
         painter.circle_filled(s, r, color);
         if is_focus || near {
@@ -395,8 +410,22 @@ fn canvas(
             color,
         );
     }
+    legend(&painter, p, rect, &model.groups);
     if let Some(node) = hovered {
         response.on_hover_text(model.nodes[node].path.as_str());
+    }
+}
+
+/// Leyenda de los grupos de etiqueta en la esquina superior derecha.
+fn legend(painter: &egui::Painter, p: &Palette, rect: Rect, groups: &[String]) {
+    let font = FontId::proportional(11.0);
+    let mut y = rect.top() + 12.0;
+    for (name, color) in groups.iter().zip(GROUP_COLORS) {
+        let text = painter.layout_no_wrap(format!("#{name}"), font.clone(), p.text_muted);
+        let x = rect.right() - 12.0 - text.size().x;
+        painter.circle_filled(Pos2::new(x - 9.0, y + text.size().y / 2.0), 4.0, color);
+        y += text.size().y + 4.0;
+        painter.galley(Pos2::new(x, y - text.size().y - 4.0), text, p.text_muted);
     }
 }
 
@@ -457,6 +486,7 @@ mod tests {
                     path: VaultPath::parse(&format!("n{i}.md")).unwrap(),
                     title: format!("Nota {i}"),
                     degree: 10,
+                    group: None,
                 })
                 .collect(),
             edges: (0..NODES as u32)
@@ -464,6 +494,7 @@ mod tests {
                 .filter(|(a, b)| a != b)
                 .collect(),
             center: None,
+            groups: Vec::new(),
         };
         let mut layout = crate::graph::Layout::new(&model, |_| None);
         let t = Instant::now();

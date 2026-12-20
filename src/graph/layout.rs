@@ -269,10 +269,12 @@ mod tests {
                     path: VaultPath::parse(&format!("n{i}.md")).unwrap(),
                     title: String::new(),
                     degree: 0,
+                    group: None,
                 })
                 .collect(),
             edges: edges.to_vec(),
             center: None,
+            groups: Vec::new(),
         }
     }
 

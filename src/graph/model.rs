@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use crate::core::VaultPath;
 use crate::core::graph::KnowledgeGraph;
 use crate::core::path::is_within;
+use crate::core::tags::tag_key;
 
 /// Filtros de la vista de grafo.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,6 +37,8 @@ pub struct GraphNode {
     pub title: String,
     /// Aristas visibles.
     pub degree: u32,
+    /// Índice en [`GraphModel::groups`]; `None`: sin etiqueta o grupo poco común.
+    pub group: Option<u32>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -45,7 +48,13 @@ pub struct GraphModel {
     pub edges: Vec<(u32, u32)>,
     /// Nota activa en el grafo local.
     pub center: Option<u32>,
+    /// Grupos de color: raíz de la primera etiqueta de cada nota, de más a
+    /// menos notas, como mucho [`MAX_GROUPS`].
+    pub groups: Vec<String>,
 }
+
+/// Más grupos ya no se distinguen a simple vista; el resto queda sin color.
+pub const MAX_GROUPS: usize = 8;
 
 impl GraphModel {
     pub fn build(graph: &KnowledgeGraph, filter: &GraphFilter, active: Option<&VaultPath>) -> Self {
@@ -124,15 +133,54 @@ impl GraphModel {
                         .unwrap_or_else(|| path.file_stem().to_owned()),
                     path: (*path).clone(),
                     degree,
+                    group: None,
                 })
                 .collect(),
             edges,
             center,
+            groups: Vec::new(),
         };
         if !filter.orphans {
             model.retain(|i, n| n.degree > 0 || Some(i) == center);
         }
+        model.group_by_tag(graph);
         model
+    }
+
+    /// Asigna a cada nodo el grupo de la raíz de su primera etiqueta
+    /// (`#ideas/activas` → `ideas`). Se cuenta sobre los nodos visibles.
+    fn group_by_tag(&mut self, graph: &KnowledgeGraph) {
+        let roots: Vec<Option<&str>> = self
+            .nodes
+            .iter()
+            .map(|n| {
+                let tag = graph.note(&n.path)?.tags.first()?;
+                tag.split('/').next()
+            })
+            .collect();
+        // clave → (nombre mostrado, notas)
+        let mut count: HashMap<String, (&str, usize)> = HashMap::new();
+        for root in roots.iter().flatten() {
+            count.entry(tag_key(root)).or_insert((root, 0)).1 += 1;
+        }
+        let mut ranked: Vec<(String, &str, usize)> = count
+            .into_iter()
+            .map(|(k, (name, n))| (k, name, n))
+            .collect();
+        ranked.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.cmp(&b.0)));
+        ranked.truncate(MAX_GROUPS);
+        let index: HashMap<&str, u32> = ranked
+            .iter()
+            .enumerate()
+            .map(|(i, (k, ..))| (k.as_str(), i as u32))
+            .collect();
+        for (node, root) in self.nodes.iter_mut().zip(&roots) {
+            node.group = root.and_then(|r| index.get(tag_key(r).as_str()).copied());
+        }
+        self.groups = ranked
+            .iter()
+            .map(|(_, name, _)| (*name).to_owned())
+            .collect();
     }
 
     /// Conserva los nodos que cumplen `keep` y renumera las aristas.
@@ -253,5 +301,14 @@ mod tests {
         };
         let m = GraphModel::build(&g, &lonely, Some(&p("e.md")));
         assert_eq!((names(&m), m.center), (vec!["e"], Some(0)));
+    }
+
+    #[test]
+    fn groups_by_first_tag_root() {
+        let m = GraphModel::build(&graph(), &GraphFilter::default(), None);
+        // e (#x) y P/f (#x/y) comparten grupo; el resto no tiene etiqueta.
+        assert_eq!(m.groups, ["x"]);
+        let groups: Vec<_> = m.nodes.iter().map(|n| n.group).collect();
+        assert_eq!(groups, [Some(0), None, None, None, None, Some(0)]);
     }
 }
